@@ -4,6 +4,7 @@ import math
 from PIL import Image
 from streamlit_drawable_canvas import st_canvas
 from core.pdf_engine import PDFEngine
+from core.chat_engine import ChatEngine
 
 st.set_page_config(layout="wide")
 st.title("AI Floor Plan Analyzer")
@@ -82,9 +83,11 @@ if uploaded_file:
       key="canvas",
     )
 
-    # -----------------------------
-    # Measure Pixel Distance
-    # -----------------------------
+
+
+# -----------------------------
+# Measure Pixel Distance
+# -----------------------------
 
     if canvas_result.json_data is not None:
         objects = canvas_result.json_data.get("objects", [])
@@ -102,9 +105,9 @@ if uploaded_file:
 
             st.success(f"Measured Pixel Distance: {round(pixel_reference, 2)} px")
 
-    # -----------------------------
-    # Call Backend Only After Calibration
-    # -----------------------------
+# -----------------------------
+# Call Backend Only After Calibration
+# -----------------------------
 
     if pixel_reference is not None and real_reference > 0:
 
@@ -137,6 +140,10 @@ if uploaded_file:
                 rooms = result.get("rooms", [])
                 project_total = result.get("project_total", 0)
 
+                # Store analysis in session state
+                st.session_state["rooms"] = rooms
+                st.session_state["project_total"] = project_total
+
                 st.subheader("Detected Spaces & Measurements")
                 st.dataframe(rooms)
 
@@ -148,3 +155,49 @@ if uploaded_file:
 
         except Exception as e:
             st.error(f"Connection error: {e}")
+
+# -----------------------------
+# AI Assistant Section
+# -----------------------------
+
+if "rooms" in st.session_state and st.session_state["rooms"]:
+
+    st.markdown("---")
+    st.subheader("AI Floor Plan Assistant")
+
+    chat_engine = ChatEngine()
+
+    # Initialize chat history
+    if "chat_history" not in st.session_state:
+        st.session_state.chat_history = []
+
+    # Display previous messages
+    for message in st.session_state.chat_history:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # Chat input box
+    prompt = st.chat_input("Ask something about this floor plan...")
+
+    if prompt:
+
+        # Store user message
+        st.session_state.chat_history.append(
+            {"role": "user", "content": prompt}
+        )
+
+        # Generate response
+        response = chat_engine.respond(
+            prompt,
+            st.session_state["rooms"],
+            st.session_state["project_total"]
+        )
+
+        # Store assistant response
+        st.session_state.chat_history.append(
+            {"role": "assistant", "content": response}
+        )
+
+        # Display assistant message immediately
+        with st.chat_message("assistant"):
+            st.markdown(response)

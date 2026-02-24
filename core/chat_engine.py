@@ -3,68 +3,91 @@ import re
 
 class ChatEngine:
 
-    def __init__(self):
-        pass
+    def respond(self, question, rooms, project_total):
 
-    def respond(self, question: str, rooms: list, project_total: float) -> str:
         question = question.lower().strip()
 
         if not rooms:
-            return "No rooms have been analyzed yet."
+            return "No room data available yet."
 
-        # Helper safe getters
-        def safe_area(room):
-            return room.get("area_m2") if room.get("area_m2") is not None else 0
+        # -------- ROOM COUNT --------
+        if any(k in question for k in [
+            "how many", "room count", "number of rooms", "total rooms"
+        ]):
+            return f"There are {len(rooms)} detected spaces in this floor plan."
 
-        def safe_label(room):
-            return room.get("label") if room.get("label") else "Unnamed Room"
-
-        # Number of rooms
-        if "how many" in question and "room" in question:
-            return f"{len(rooms)} rooms were detected in this floor plan."
-
-        # Total cost
-        if "total cost" in question or "project cost" in question:
+        # -------- TOTAL COST --------
+        if any(k in question for k in [
+            "total cost", "project cost", "overall cost"
+        ]):
             return f"The total estimated project cost is {round(project_total, 2)}."
 
-        # Largest room
-        if "largest" in question or "biggest" in question:
-            largest = max(rooms, key=safe_area)
+        # -------- LARGEST ROOM --------
+        if any(k in question for k in [
+            "largest", "biggest", "maximum area"
+        ]):
+            largest = max(rooms, key=lambda r: r.get("area_m2", 0))
             return (
-                f"The largest room is {safe_label(largest)} "
-                f"with an area of {round(safe_area(largest), 2)} m²."
+                f"The largest space is '{largest.get('label', 'Unnamed')}' "
+                f"with an area of {round(largest.get('area_m2', 0), 2)} m²."
             )
 
-        # Smallest room
-        if "smallest" in question:
-            smallest = min(rooms, key=safe_area)
+        # -------- SMALLEST ROOM --------
+        if any(k in question for k in [
+            "smallest", "minimum area"
+        ]):
+            smallest = min(rooms, key=lambda r: r.get("area_m2", 0))
             return (
-                f"The smallest room is {safe_label(smallest)} "
-                f"with an area of {round(safe_area(smallest), 2)} m²."
+                f"The smallest space is '{smallest.get('label', 'Unnamed')}' "
+                f"with an area of {round(smallest.get('area_m2', 0), 2)} m²."
             )
 
-        # Average area
-        if "average" in question:
-            total_area = sum(safe_area(r) for r in rooms)
-            avg = total_area / len(rooms)
-            return f"The average room area is {round(avg, 2)} m²."
+        # -------- MOST EXPENSIVE ROOM --------
+        if any(k in question for k in [
+            "most expensive", "highest cost", "costs the most"
+        ]):
+            most_expensive = max(rooms, key=lambda r: r.get("total_cost", 0))
+            return (
+                f"The most expensive space is '{most_expensive.get('label', 'Unnamed')}' "
+                f"with a total cost of {round(most_expensive.get('total_cost', 0), 2)}."
+            )
 
-        # Rooms under X m²
-        match = re.search(r"under (\d+(\.\d+)?)", question)
-        if match:
-            threshold = float(match.group(1))
-            filtered = [r for r in rooms if safe_area(r) < threshold]
-            if not filtered:
-                return f"No rooms are under {threshold} m²."
-            names = ", ".join(safe_label(r) for r in filtered)
-            return f"Rooms under {threshold} m²: {names}."
+        # -------- AVERAGE AREA --------
+        if "average" in question and "area" in question:
+            avg_area = sum(r.get("area_m2", 0) for r in rooms) / len(rooms)
+            return f"The average room area is {round(avg_area, 2)} m²."
 
-        # Fallback
+        # -------- ROOMS UNDER X SIZE --------
+        if "under" in question:
+            try:
+                numbers = [
+                    float(word.replace("m2", ""))
+                    for word in question.split()
+                    if word.replace(".", "", 1).isdigit()
+                ]
+                if numbers:
+                    value = numbers[0]
+                    small_rooms = [
+                        r for r in rooms if r.get("area_m2", 0) < value
+                    ]
+                    return f"{len(small_rooms)} rooms are under {value} m²."
+            except:
+                pass
+
+        # -------- COST EXPLANATION --------
+        if "why" in question and "cost" in question:
+            return (
+                "Room costs are calculated as:\n"
+                "- Area (m² × cost per m²)\n"
+                "- Wall perimeter (meters × wall cost per meter)"
+            )
+
         return (
-            "I can answer questions about:\n"
+            "I can help with:\n"
             "- Room count\n"
-            "- Largest or smallest room\n"
-            "- Average room area\n"
-            "- Rooms under a certain size\n"
-            "- Total project cost"
+            "- Largest / smallest room\n"
+            "- Most expensive space\n"
+            "- Average room size\n"
+            "- Total project cost\n"
+            "Try asking: 'Which room is the largest?'"
         )
